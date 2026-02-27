@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Darsh OS</title>
+    <style>
+        /* CSS Variables & Reset */
+        :root {
+            --glass-bg: rgba(255, 255, 255, 0.15);
+            --glass-border: rgba(255, 255, 255, 0.3);
+            --text-light: #ffffff;
+            --accent: #007aff;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+        body { 
+            background: linear-gradient(135deg, #0f2027, #203a43, #2c5364); /* Water-like deep gradient */
+            background-size: 400% 400%;
+            animation: gradientBG 15s ease infinite;
+            color: var(--text-light);
+            height: 100vh; width: 100vw; overflow: hidden; position: relative;
+        }
+        @keyframes gradientBG { 0% {background-position: 0% 50%;} 50% {background-position: 100% 50%;} 100% {background-position: 0% 50%;} }
+
+        /* Glassmorphism Utilities */
+        .glass { background: var(--glass-bg); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--glass-border); border-radius: 20px; }
+
+        /* Boot Screen */
+        #boot-screen { position: fixed; inset: 0; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 9999; transition: opacity 0.5s; }
+        #boot-screen h1 { font-size: 3rem; margin-bottom: 10px; }
+        #boot-screen p { color: #888; position: absolute; bottom: 30px; }
+
+        /* Lock Screen */
+        #lock-screen { position: fixed; inset: 0; z-index: 9000; display: none; flex-direction: column; align-items: center; justify-content: center; backdrop-filter: blur(20px); }
+        .pin-dots { display: flex; gap: 15px; margin: 20px 0; }
+        .dot { width: 15px; height: 15px; border-radius: 50%; border: 2px solid white; }
+        .dot.filled { background: white; }
+        .numpad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+        .num-btn { width: 70px; height: 70px; border-radius: 50%; font-size: 1.5rem; background: rgba(255,255,255,0.1); border: none; color: white; cursor: pointer; transition: 0.2s; }
+        .num-btn:active { background: rgba(255,255,255,0.3); }
+
+        /* Top Bar & Dynamic Pill */
+        #top-bar { position: absolute; top: 0; width: 100%; display: flex; justify-content: center; padding: 10px; z-index: 5000; }
+        #dynamic-pill { background: black; border-radius: 30px; height: 30px; width: 120px; display: flex; align-items: center; justify-content: center; transition: all 0.4s cubic-bezier(0.25, 1, 0.5, 1); overflow: hidden; padding: 0 15px; cursor: pointer; }
+        #dynamic-pill.active { width: 250px; height: 60px; border-radius: 20px; }
+        #pill-content { display: none; font-size: 0.9rem; white-space: nowrap; }
+        #dynamic-pill.active #pill-content { display: block; animation: fadeIn 0.3s; }
+
+        /* Notification Center */
+        #notification-center { position: absolute; top: -100%; width: 100%; height: 100%; background: rgba(0,0,0,0.6); backdrop-filter: blur(20px); z-index: 4000; transition: top 0.4s ease; padding: 60px 20px; }
+        #notification-center.open { top: 0; }
+        .pull-handle { position: absolute; top: 45px; left: 50%; transform: translateX(-50%); width: 40px; height: 5px; background: rgba(255,255,255,0.5); border-radius: 10px; z-index: 5001; cursor: pointer; }
+
+        /* Home Screen */
+        #home-screen { padding: 80px 20px 20px; display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 25px; align-content: start; height: 100%; }
+        .app-icon { display: flex; flex-direction: column; align-items: center; gap: 8px; cursor: pointer; }
+        .icon-box { width: 60px; height: 60px; border-radius: 18px; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; }
+        .app-icon span { font-size: 0.8rem; text-shadow: 0 1px 3px rgba(0,0,0,0.5); }
+
+        /* App Windows */
+        .app-window { position: absolute; inset: 0; z-index: 1000; display: none; background: var(--glass-bg); backdrop-filter: blur(25px); padding: 50px 20px 20px; flex-direction: column; overflow-y: auto; }
+        .close-app { position: absolute; top: 50px; right: 20px; background: rgba(255,255,255,0.2); border: none; color: white; padding: 5px 15px; border-radius: 15px; cursor: pointer; }
+
+        /* Specific Apps */
+        .msg-bubble { background: var(--accent); padding: 10px 15px; border-radius: 15px; max-width: 80%; margin-bottom: 10px; align-self: flex-end; }
+        .msg-bubble.received { background: rgba(255,255,255,0.2); align-self: flex-start; }
+        
+        #camera-view { width: 100%; border-radius: 20px; background: #000; margin-bottom: 20px; }
+        #gallery-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .gallery-img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; }
+
+        .settings-list div { padding: 15px; border-bottom: 1px solid rgba(255,255,255,0.1); cursor: pointer; }
+        #update-progress { width: 100%; height: 10px; background: rgba(255,255,255,0.2); border-radius: 5px; margin-top: 10px; display: none; overflow: hidden; }
+        #update-bar { height: 100%; width: 0%; background: var(--accent); transition: width 1s linear; }
+
+        .music-item { padding: 15px; background: rgba(255,255,255,0.1); border-radius: 10px; margin-bottom: 10px; cursor: pointer; display: flex; justify-content: space-between; }
+        #audio-player-container { margin-top: 20px; padding: 15px; border-radius: 15px; }
+
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+    <div id="boot-screen">
+        <h1>Darsh OS</h1>
+        <p>Made in India</p>
+    </div>
+
+    <div class="pull-handle" onclick="toggleNotifications()"></div>
+    <div id="top-bar">
+        <div id="dynamic-pill" onclick="closePill()">
+            <div id="pill-content">Darsh OS Active</div>
+        </div>
+    </div>
+
+    <div id="notification-center" onclick="toggleNotifications()">
+        <h2>Notifications</h2>
+        <div class="glass" style="padding: 15px; margin-top: 20px;">
+            <p>Welcome to Darsh OS!</p>
+            <small>System • Just now</small>
+        </div>
+    </div>
+
+    <div id="lock-screen">
+        <h2 style="margin-bottom: 20px;">Enter PIN</h2>
+        <div class="pin-dots" id="pin-dots">
+            <div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="dot"></div>
+        </div>
+        <div class="numpad">
+            <button class="num-btn" onclick="addPin('1')">1</button>
+            <button class="num-btn" onclick="addPin('2')">2</button>
+            <button class="num-btn" onclick="addPin('3')">3</button>
+            <button class="num-btn" onclick="addPin('4')">4</button>
+            <button class="num-btn" onclick="addPin('5')">5</button>
+            <button class="num-btn" onclick="addPin('6')">6</button>
+            <button class="num-btn" onclick="addPin('7')">7</button>
+            <button class="num-btn" onclick="addPin('8')">8</button>
+            <button class="num-btn" onclick="addPin('9')">9</button>
+            <button class="num-btn" onclick="addPin('C')">C</button>
+            <button class="num-btn" onclick="addPin('0')">0</button>
+        </div>
+    </div>
+
+    <div id="home-screen">
+        <div class="app-icon" onclick="openApp('app-messages')">
+            <div class="icon-box glass" style="background: #34c759;">💬</div>
+            <span>Messages</span>
+        </div>
+        <div class="app-icon" onclick="openApp('app-phone')">
+            <div class="icon-box glass" style="background: #34c759;">📞</div>
+            <span>Phone</span>
+        </div>
+        <div class="app-icon" onclick="openApp('app-camera'); initCamera();">
+            <div class="icon-box glass" style="background: #8e8e93;">📷</div>
+            <span>Camera</span>
+        </div>
+        <div class="app-icon" onclick="openApp('app-gallery'); loadGallery();">
+            <div class="icon-box glass" style="background: #ffcc00;">🖼️</div>
+            <span>Gallery</span>
+        </div>
+        <div class="app-icon" onclick="openApp('app-settings')">
+            <div class="icon-box glass" style="background: #5856d6;">⚙️</div>
+            <span>Settings</span>
+        </div>
+        <div class="app-icon" onclick="openApp('app-music')">
+            <div class="icon-box glass" style="background: #ff2d55;">🎵</div>
+            <span>Darsh Music</span>
+        </div>
+    </div>
+
+    <div id="app-messages" class="app-window">
+        <button class="close-app" onclick="closeApp('app-messages')">Close</button>
+        <h2>Messages</h2>
+        <div style="display: flex; flex-direction: column; margin-top: 20px; height: 100%;">
+            <div class="msg-bubble received">Hey! Is Darsh OS ready?</div>
+            <div class="msg-bubble">Yes, running smoothly! 🚀</div>
+        </div>
+    </div>
+
+    <div id="app-phone" class="app-window">
+        <button class="close-app" onclick="closeApp('app-phone')">Close</button>
+        <h2>Phone</h2>
+        <div style="text-align: center; margin-top: 50px;">
+            <div class="icon-box glass" style="width: 100px; height: 100px; margin: 0 auto 20px; font-size: 3rem;">🤖</div>
+            <h3>Darsh AI</h3>
+            <p>Ready to assist.</p>
+            <button class="glass" style="padding: 15px 30px; margin-top: 30px; border: none; color: white; background: #34c759; font-size: 1.2rem; border-radius: 30px;" onclick="callAI()">Call Darsh AI</button>
+        </div>
+    </div>
+
+    <div id="app-camera" class="app-window">
+        <button class="close-app" onclick="closeApp('app-camera'); stopCamera();">Close</button>
+        <h2>Camera</h2>
+        <video id="camera-view" autoplay playsinline></video>
+        <button class="glass" style="padding: 20px; border-radius: 50%; width: 70px; height: 70px; margin: 0 auto; display: block; background: white;" onclick="takePhoto()"></button>
+        <canvas id="camera-canvas" style="display: none;"></canvas>
+    </div>
+
+    <div id="app-gallery" class="app-window">
+        <button class="close-app" onclick="closeApp('app-gallery')">Close</button>
+        <h2>Gallery</h2>
+        <div id="gallery-grid" style="margin-top: 20px;"></div>
+    </div>
+
+    <div id="app-settings" class="app-window">
+        <button class="close-app" onclick="closeApp('app-settings')">Close</button>
+        <h2>Settings</h2>
+        <div class="settings-list" style="margin-top: 20px; background: rgba(0,0,0,0.2); border-radius: 15px;">
+            <div onclick="alert('Current PIN is 1234. Change functionality coming soon!')">Change PIN</div>
+            <div onclick="alert('Animations toggled!')">Toggle Animations</div>
+            <div onclick="startUpdate()">
+                Software Update
+                <div id="update-progress"><div id="update-bar"></div></div>
+                <small id="update-status" style="display: block; color: #aaa; margin-top: 5px;">Check for updates</small>
+            </div>
+            <div onclick="alert('Darsh OS Terms of Service: Do not distribute without permission.')">Terms of Service</div>
+            <div onclick="alert('Privacy Policy: All data is stored locally on your device.')">Privacy Policy</div>
+        </div>
+    </div>
+
+    <div id="app-music" class="app-window">
+        <button class="close-app" onclick="closeApp('app-music')">Close</button>
+        <h2>Darsh Music</h2>
+        <p style="color: #aaa; margin-bottom: 20px;">Easily add songs by updating the array.</p>
+        <div id="music-list"></div>
+        <div id="audio-player-container" class="glass">
+            <h4 id="now-playing-title">Select a track</h4>
+            <audio id="audio-player" controls style="width: 100%; margin-top: 10px; outline: none;"></audio>
+        </div>
+    </div>
+
+    <script>
+        // System State
+        let currentPin = '';
+        const correctPin = '1234'; // Default setup PIN
+        let isUpdated = false;
+
+        // Boot Sequence
+        window.onload = () => {
+            setTimeout(() => {
+                document.getElementById('boot-screen').style.opacity = '0';
+                setTimeout(() => {
+                    document.getElementById('boot-screen').style.display = 'none';
+                    document.getElementById('lock-screen').style.display = 'flex';
+                }, 500);
+            }, 2000);
+            loadMusic();
+        };
+
+        // PIN Logic
+        function addPin(num) {
+            if(num === 'C') { currentPin = ''; updatePinUI(); return; }
+            if(currentPin.length < 4) {
+                currentPin += num;
+                updatePinUI();
+                if(currentPin.length === 4) {
+                    setTimeout(() => {
+                        if(currentPin === correctPin) {
+                            document.getElementById('lock-screen').style.display = 'none';
+                        } else {
+                            alert('Incorrect PIN. Try 1234.');
+                            currentPin = '';
+                            updatePinUI();
+                        }
+                    }, 200);
+                }
+            }
+        }
+        function updatePinUI() {
+            const dots = document.querySelectorAll('.dot');
+            dots.forEach((dot, index) => {
+                dot.classList.toggle('filled', index < currentPin.length);
+            });
+        }
+
+        // Dynamic Pill & Notifications
+        function triggerPill(text, duration = 3000) {
+            const pill = document.getElementById('dynamic-pill');
+            document.getElementById('pill-content').innerText = text;
+            pill.classList.add('active');
+            if(duration > 0) {
+                setTimeout(() => { pill.classList.remove('active'); }, duration);
+            }
+        }
+        function closePill() { document.getElementById('dynamic-pill').classList.remove('active'); }
+        function toggleNotifications() { document.getElementById('notification-center').classList.toggle('open'); }
+
+        // App Navigation
+        function openApp(id) {
+            document.querySelectorAll('.app-window').forEach(app => app.style.display = 'none');
+            document.getElementById(id).style.display = 'flex';
+        }
+        function closeApp(id) { document.getElementById(id).style.display = 'none'; }
+
+        // AI Call Logic
+        function callAI() {
+            triggerPill("Calling Darsh AI...", 0);
+            setTimeout(() => {
+                triggerPill("Darsh AI Connected 🟢", 0);
+                // Simple Web Speech API for AI voice
+                if ('speechSynthesis' in window) {
+                    let msg = new SpeechSynthesisUtterance("Hello, I am Darsh AI. Your operating system is functioning optimally.");
+                    window.speechSynthesis.speak(msg);
+                    msg.onend = () => triggerPill("Call Ended", 2000);
+                } else {
+                    alert("Darsh AI: Hello! (Speech API not supported in this browser)");
+                    triggerPill("Call Ended", 2000);
+                }
+            }, 2000);
+        }
+
+        // Camera & Gallery Logic
+        let videoStream;
+        async function initCamera() {
+            const video = document.getElementById('camera-view');
+            try {
+                videoStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+                video.srcObject = videoStream;
+            } catch (err) {
+                alert("Camera access denied or unavailable.");
+            }
+        }
+        function stopCamera() {
+            if(videoStream) { videoStream.getTracks().forEach(track => track.stop()); }
+        }
+        function takePhoto() {
+            const video = document.getElementById('camera-view');
+            const canvas = document.getElementById('camera-canvas');
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            canvas.getContext('2d').drawImage(video, 0, 0);
+            const imgData = canvas.toDataURL('image/png');
+            
+            // Save to localStorage
+            let savedImages = JSON.parse(localStorage.getItem('darshGallery') || '[]');
+            savedImages.push(imgData);
+            localStorage.setItem('darshGallery', JSON.stringify(savedImages));
+            triggerPill("Photo saved to Gallery");
+        }
+        function loadGallery() {
+            const grid = document.getElementById('gallery-grid');
+            grid.innerHTML = '';
+            let savedImages = JSON.parse(localStorage.getItem('darshGallery') || '[]');
+            if(savedImages.length === 0) { grid.innerHTML = '<p>No photos yet.</p>'; return; }
+            savedImages.forEach(src => {
+                let img = document.createElement('img');
+                img.src = src;
+                img.className = 'gallery-img';
+                grid.appendChild(img);
+            });
+        }
+
+        // Software Update Logic
+        function startUpdate() {
+            if(isUpdated) {
+                alert("Your device is up to date.");
+                return;
+            }
+            const prog = document.getElementById('update-progress');
+            const bar = document.getElementById('update-bar');
+            const status = document.getElementById('update-status');
+            
+            prog.style.display = 'block';
+            status.innerText = "Installing update... (approx 1 min)";
+            
+            // Simulate 60 seconds install
+            let width = 0;
+            const interval = setInterval(() => {
+                width += (100 / 60); // 1 minute to fill
+                bar.style.width = width + '%';
+                if(width >= 100) {
+                    clearInterval(interval);
+                    status.innerText = "Device is up to date.";
+                    isUpdated = true;
+                    prog.style.display = 'none';
+                    triggerPill("Update Complete");
+                }
+            }, 1000);
+        }
+
+        // Darsh Music Logic
+        const songs = [
+            { title: "Ez Ez Dhurandhar", url: "http://googleusercontent.com/file_content/0" },
+            { title: "Gehra Hua Dhurandhar", url: "http://googleusercontent.com/file_content/1" },
+            { title: "Ishq Jalakar Dhurandhar", url: "http://googleusercontent.com/file_content/2" },
+            { title: "Run Down The City Monica", url: "http://googleusercontent.com/file_content/3" },
+            { title: "Title Track Dhurandhar", url: "http://googleusercontent.com/file_content/4" }
+        ];
+
+        function loadMusic() {
+            const list = document.getElementById('music-list');
+            songs.forEach(song => {
+                let div = document.createElement('div');
+                div.className = 'music-item';
+                div.innerHTML = `<span>${song.title}</span> <span>▶</span>`;
+                div.onclick = () => playSong(song);
+                list.appendChild(div);
+            });
+        }
+
+        function playSong(song) {
+            const player = document.getElementById('audio-player');
+            document.getElementById('now-playing-title').innerText = "Playing: " + song.title;
+            player.src = song.url;
+            player.play();
+            triggerPill("🎵 " + song.title);
+        }
+    </script>
+</body>
+</html>
